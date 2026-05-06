@@ -169,10 +169,7 @@ export default async function (root) {
   // tokens by project — input vs output
   const topProjects = projects.slice(0, 8);
   groupedBarChart(document.getElementById('ch-projects'), {
-    categories: topProjects.map(p => {
-      const name = p.project_name || p.project_slug;
-      return name.length > 20 ? name.slice(0, 19) + '…' : name;
-    }),
+    categories: topProjects.map(p => p.project_name || p.project_slug),
     series: [
       { name: 'input',  values: topProjects.map(p => p.input_tokens  || 0), color: '#4A9EFF' },
       { name: 'output', values: topProjects.map(p => p.output_tokens || 0), color: '#7C5CFF' },

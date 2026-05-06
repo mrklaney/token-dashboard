@@ -5,7 +5,7 @@ const PALETTE = ['#4A9EFF', '#7C5CFF', '#3FB68B', '#E8A23B', '#E5484D', '#5BCEDA
 const BASE = {
   textStyle: { color: '#E6EDF3', fontFamily: 'Inter' },
   color: PALETTE,
-  grid: { left: 36, right: 12, top: 24, bottom: 24, containLabel: true },
+  grid: { left: 36, right: 12, top: 24, bottom: 56, containLabel: true },
 };
 
 const X_AXIS = {
@@ -36,13 +36,59 @@ function mount(el) {
   return c;
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function looksLikeDate(s) {
+  return typeof s === 'string' && ISO_DATE.test(s);
+}
+
+// If every category is an ISO date, return an axisLabel.formatter that renders
+// "MMM D" (e.g. "May 6"), with a 2-digit year suffix when the range crosses
+// year boundaries (e.g. "Dec 28 '24"). Otherwise returns undefined so the
+// axis falls back to ECharts' default rendering of the raw category string.
+function dateAxisFormatter(categories) {
+  if (!categories || categories.length === 0) return undefined;
+  if (!categories.every(looksLikeDate)) return undefined;
+  const years = new Set(categories.map(s => s.slice(0, 4)));
+  const crossesYear = years.size > 1;
+  const fmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+  return (value) => {
+    if (!looksLikeDate(value)) return value;
+    const d = new Date(value + 'T00:00:00');
+    const base = fmt.format(d);
+    return crossesYear ? `${base} '${value.slice(2, 4)}` : base;
+  };
+}
+
+function shouldRotate(categories) {
+  if (!categories || categories.length === 0) return false;
+  if (categories.length > 6) return true;
+  return categories.some(c => typeof c === 'string' && c.length > 8);
+}
+
+// Returns the axisLabel object to merge into an xAxis config. Centralizes
+// rotation, overlap handling, truncation, and date formatting so every chart
+// behaves consistently.
+function xLabelStyle(categories) {
+  return {
+    color: '#8B98A6',
+    fontSize: 11,
+    hideOverlap: true,
+    overflow: 'truncate',
+    width: 90,
+    interval: 0,
+    rotate: shouldRotate(categories) ? 45 : 0,
+    formatter: dateAxisFormatter(categories),
+  };
+}
+
 export function lineChart(el, { x, series }) {
   const c = mount(el);
   c.setOption({
     ...BASE,
     tooltip: TOOLTIP,
     legend: { textStyle: { color: '#8B98A6' }, top: 0, right: 0, icon: 'roundRect', itemWidth: 8, itemHeight: 8 },
-    xAxis: { ...X_AXIS, type: 'category', data: x, boundaryGap: false },
+    xAxis: { ...X_AXIS, type: 'category', data: x, boundaryGap: false, axisLabel: xLabelStyle(x) },
     yAxis: { ...Y_AXIS, type: 'value' },
     series: series.map(s => ({
       ...s, type: 'line', smooth: true, showSymbol: false,
@@ -57,7 +103,7 @@ export function barChart(el, { categories, values, color }) {
   c.setOption({
     ...BASE,
     tooltip: { ...TOOLTIP, axisPointer: { type: 'shadow' } },
-    xAxis: { ...X_AXIS, type: 'category', data: categories, axisLabel: { ...X_AXIS.axisLabel, interval: 0, rotate: categories.length > 5 ? 25 : 0 } },
+    xAxis: { ...X_AXIS, type: 'category', data: categories, axisLabel: xLabelStyle(categories) },
     yAxis: { ...Y_AXIS, type: 'value' },
     series: [{
       type: 'bar', data: values,
@@ -84,7 +130,7 @@ export function stackedBarChart(el, { categories, series, formatter }) {
     },
     xAxis: {
       ...X_AXIS, type: 'category', data: categories,
-      axisLabel: { ...X_AXIS.axisLabel, interval: categories.length > 20 ? 'auto' : 0, rotate: categories.length > 12 ? 45 : 0 },
+      axisLabel: xLabelStyle(categories),
     },
     yAxis: { ...Y_AXIS, type: 'value' },
     series: series.map((s, i) => ({
@@ -116,7 +162,7 @@ export function groupedBarChart(el, { categories, series, formatter }) {
     },
     xAxis: {
       ...X_AXIS, type: 'category', data: categories,
-      axisLabel: { ...X_AXIS.axisLabel, interval: 0, rotate: categories.length > 5 ? 25 : 0 },
+      axisLabel: xLabelStyle(categories),
     },
     yAxis: { ...Y_AXIS, type: 'value' },
     series: series.map((s, i) => ({
